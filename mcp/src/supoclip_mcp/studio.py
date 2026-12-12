@@ -315,6 +315,10 @@ def register(mcp: FastMCP, client_factory: Callable[[], Any], output_hint: str =
         task_id: Annotated[Optional[str], Field(description="The SupoClip task whose source video is used.")] = None,
         video: Annotated[Optional[str], Field(description="Instead of a task: a video file in inbox/, e.g. an already "
                                                           "edited video that only needs graphics and subtitles.")] = None,
+        picture: Annotated[Optional[str], Field(description="The original file in inbox/ that the task's upload came "
+                                                            "from. Pass it whenever the video came from the inbox: the "
+                                                            "picture is then cut from the original (10-bit, 4K), not from "
+                                                            "SupoClip's copy, which is capped at 1080p.")] = None,
     ) -> str:
         """Create (or replace) a studio job and plan every clip: cut the blocks at long pauses and project the
         caption words onto the clip timeline. Returns each clip's length and its numbered word list
@@ -322,7 +326,8 @@ def register(mcp: FastMCP, client_factory: Callable[[], Any], output_hint: str =
         The source is a SupoClip task (task_id) or a video in inbox/ (video)."""
         source = await job_source(task_id, video)
         body = {"name": name, "source_url": source, "task_id": task_id, "style": style, "overrides": overrides or {},
-                "layout": layout, "multicam": multicam, "clips": clips, "extra": extra or {}}
+                "layout": layout, "multicam": multicam, "clips": clips,
+                "extra": {**(extra or {}), **({"picture": picture} if picture else {})}}
         return _json(await studio.call("POST", "/jobs", body))
 
     # ------------------------------------------------------------------ multicam

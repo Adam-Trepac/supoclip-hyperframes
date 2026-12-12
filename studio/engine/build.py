@@ -87,6 +87,8 @@ def build_clip(job_dir: Path, job: dict, style: dict, clip: dict, plan: dict,
                font_dirs: list[Path], asset_dirs: list[Path]) -> Path:
     cid = clip["id"]
     crop = job_dir / "src" / f"{cid}.crop.mp4"
+    proxy = job_dir / "src" / f"{cid}.proxy.mp4"
+    page_video = proxy if proxy.exists() else crop  # 10-bit jobs: the browser gets an 8-bit copy
     if not crop.exists():
         raise FileNotFoundError(f"clip {cid} has not been cropped yet")
     duration = float(plan["duration"])
@@ -108,9 +110,9 @@ def build_clip(job_dir: Path, job: dict, style: dict, clip: dict, plan: dict,
         shutil.copyfile(find_file(f, font_dirs), assets / f)
     # hard link the crop when possible (same volume), else copy
     try:
-        (assets / "clip.mp4").hardlink_to(crop)
+        (assets / "clip.mp4").hardlink_to(page_video)
     except OSError:
-        shutil.copyfile(crop, assets / "clip.mp4")
+        shutil.copyfile(page_video, assets / "clip.mp4")
 
     hook, ec, fx, cap = style["hook"], style["endCard"], style["effects"], style["captions"]
     colors = style["colors"]
@@ -226,4 +228,21 @@ def build_clip(job_dir: Path, job: dict, style: dict, clip: dict, plan: dict,
     for k in blocks:
         page = page.replace(k, repl[k], 1)
     (out / "index.html").write_text(page, encoding="utf-8")
+
+    if plan.get("deep"):
+        # 10-bit jobs: the same page with the footage hidden and a transparent background. HyperFrames renders
+        # it with alpha and render.py lays it over the 10-bit crop, so the footage never passes through the
+        # browser's 8-bit video path. Effects that blend with the footage move to ffmpeg (grain, zoom punch);
+        # light leaks are drawn as a soft normal-blend flash instead of a screen blend.
+        overlay_css = ("html, body, #root { background: transparent !important; }\n"
+                       "  #clip { visibility: hidden !important; }\n"
+                       "  #grain { display: none !important; }\n"
+                       "  .leak { mix-blend-mode: normal !important; filter: opacity(0.45); }\n")
+        (out / "overlay.html").write_text(page.replace("</style>", overlay_css + "</style>", 1), encoding="utf-8")
+        zoom = []
+        if fx["zoomPunch"]:
+            zoom += [{"kind": "cut", "t": c} for c in cuts]
+            zoom += [{"kind": "word", "t": round(words[i]["start"] - 0.04, 3)} for i in punch if i < len(words)]
+        (out / "motion.json").write_text(json.dumps({
+            "total": t["total"], "video": video_dur, "grain": bool(fx["grain"]), "zoom": zoom}), encoding="utf-8")
     return out

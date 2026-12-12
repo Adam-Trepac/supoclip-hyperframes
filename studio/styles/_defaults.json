@@ -65,6 +65,8 @@
     "width": 1080,
     "height": 1920,
     "fps": 30,
+    "codec": "auto",
+    "bitDepth": "auto",
     "crf": 18,
     "maxBitrate": "10M",
     "bufferSize": "20M",

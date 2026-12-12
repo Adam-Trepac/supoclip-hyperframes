@@ -34,6 +34,48 @@ TOP_OUT_H, BOT_OUT_H = 1316, 604
 _cascades = None
 
 
+# ---- bit depth: 8-bit sources are read as bgr24; 10-bit+ sources as bgr48 (16 bits per channel), so the
+# crop never rounds the picture to 8 bits. Their intermediate is lossless 10-bit 4:2:2.
+
+def raw_fmt(deep: bool) -> tuple[str, int, type]:
+    return ("bgr48le", 6, np.uint16) if deep else ("bgr24", 3, np.uint8)
+
+
+def enc_args(deep: bool) -> list[str]:
+    if deep:
+        return ["-c:v", "libx264", "-qp", "0", "-preset", "veryfast", "-pix_fmt", "yuv422p10le"]
+    return ["-c:v", "libx264", "-crf", "14", "-preset", "medium", "-pix_fmt", "yuv420p"]
+
+
+def to8(img):
+    """8-bit copy for face detection and shot signatures (never for the picture itself)."""
+    return (img >> 8).astype(np.uint8) if img.dtype == np.uint16 else img
+
+
+def read_frames(path, start, dur, fps, W, H, deep, scale=False):
+    pix, bpp, dtype = raw_fmt(deep)
+    vf = ["-vf", f"scale={W}:{H}"] if scale else []
+    p = subprocess.Popen(["ffmpeg", "-v", "error", "-ss", f"{start}", "-t", f"{dur}", "-i", str(path),
+                          "-r", str(fps), *vf, "-f", "rawvideo", "-pix_fmt", pix, "-"], stdout=subprocess.PIPE)
+    size = W * H * bpp
+    try:
+        while True:
+            buf = p.stdout.read(size)
+            if len(buf) < size:
+                break
+            yield np.frombuffer(buf, dtype).reshape(H, W, 3)
+    finally:
+        p.stdout.close()
+        p.wait()
+
+
+def encoder(path, fps, deep):
+    pix = raw_fmt(deep)[0]
+    return subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", pix,
+                             "-s", f"{OUT_W}x{OUT_H}", "-r", str(fps), "-i", "-", *enc_args(deep), str(path)],
+                            stdin=subprocess.PIPE)
+
+
 def _faces():
     global _cascades
     if _cascades is None:
@@ -90,7 +132,8 @@ def _shots(sigs):
 
 class Cropper:
     def __init__(self, src: Path, layout: dict | None = None, speaker_only_until: float = 0.0,
-                 follow: str = "face", log=print):
+                 follow: str = "face", log=print, deep: bool = False):
+        self.deep = deep
         self.src = Path(src)
         info = probe(self.src)
         self.W, self.H = info["width"], info["height"]
@@ -107,16 +150,7 @@ class Cropper:
             self.so_w = int(round((spk[3] - spk[1]) * OUT_W / OUT_H))
 
     def frames(self, start, dur):
-        p = subprocess.Popen(["ffmpeg", "-v", "error", "-ss", f"{start}", "-t", f"{dur}", "-i", str(self.src),
-                              "-r", str(self.fps), "-f", "rawvideo", "-pix_fmt", "bgr24", "-"], stdout=subprocess.PIPE)
-        size = self.W * self.H * 3
-        while True:
-            buf = p.stdout.read(size)
-            if len(buf) < size:
-                break
-            yield np.frombuffer(buf, np.uint8).reshape(self.H, self.W, 3)
-        p.stdout.close()
-        p.wait()
+        return read_frames(self.src, start, dur, self.fps, self.W, self.H, self.deep)
 
     def is_composite(self, f):
         if not self.layout:
@@ -125,7 +159,7 @@ class Cropper:
         if not det:
             return True
         x0, y0, x1, y1 = det["box"]
-        band = cv2.cvtColor(f[y0:y1, x0:x1], cv2.COLOR_BGR2GRAY)
+        band = cv2.cvtColor(to8(f[y0:y1, x0:x1]), cv2.COLOR_BGR2GRAY)
         return band.mean() < det.get("max_luma", 40) and band.std() < det.get("max_std", 12)
 
     def cover(self, f):
@@ -145,18 +179,18 @@ class Cropper:
             comp = self.is_composite(f)
             modes.append(comp)
             if self.vertical or self.follow != "face":
-                small = cv2.resize(f, (small_w, small_h))
+                small = to8(cv2.resize(f, (small_w, small_h)))
                 centers.append(None)
                 centers_x.append(None)
             elif comp:
                 spk = self.layout["speaker"]
                 region = f[spk[1]:spk[3], spk[0]:spk[2]]
-                small = cv2.resize(region, None, fx=0.5, fy=0.5)
+                small = to8(cv2.resize(region, None, fx=0.5, fy=0.5))
                 c = _face(cv2.cvtColor(small, cv2.COLOR_BGR2GRAY), 0.5)
                 centers.append(None if c is None else c[1] + spk[1])
                 centers_x.append(None if c is None else c[0] + spk[0])
             else:
-                small = cv2.resize(f, (small_w, small_h))
+                small = to8(cv2.resize(f, (small_w, small_h)))
                 c = _face(cv2.cvtColor(small, cv2.COLOR_BGR2GRAY), small_w / self.W)
                 centers.append(None if c is None else c[0])
                 centers_x.append(None)
@@ -173,10 +207,7 @@ class Cropper:
             else:
                 path_v[a:b] = _smooth(centers[a:b], self.W / 2, 70 * self.W / 1920, self.fps)
 
-        enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24",
-                                "-s", f"{OUT_W}x{OUT_H}", "-r", str(self.fps), "-i", "-", "-c:v", "libx264",
-                                "-crf", "14", "-preset", "medium", "-pix_fmt", "yuv420p", str(path)],
-                               stdin=subprocess.PIPE)
+        enc = encoder(path, self.fps, self.deep)
         for i, f in enumerate(self.frames(start, dur)):
             if i >= len(modes):
                 break
@@ -250,8 +281,8 @@ class Cropper:
             chain.append("".join(f"[a{i}]" for i in range(n))
                          + f"amix=inputs={n}:normalize=0:duration=longest,atrim=0:{total:.3f}[aout]")
             subprocess.run(["ffmpeg", "-v", "error", "-y", *inputs, *audio_inputs, "-filter_complex", ";".join(chain),
-                            "-map", "[vout]", "-map", "[aout]", "-c:v", "libx264", "-crf", "14", "-preset", "medium",
-                            "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", str(out)], check=True)
+                            "-map", "[vout]", "-map", "[aout]", *enc_args(self.deep),
+                            "-c:a", "aac", "-b:a", "192k", str(out)], check=True)
         return {"duration": round(total, 3), "layout_switches": switches}
 
 

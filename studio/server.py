@@ -30,7 +30,7 @@ from pydantic import BaseModel, Field
 
 from engine.build import build_clip
 from engine.crop import Cropper
-from engine.media import load_words, probe
+from engine.media import bit_depth, load_words, probe
 from engine.multicam import IsoCropper, inspect as inspect_folder, load_or_label, prepare_source
 from engine.plan import plan_clip, plan_whole, transcript_text
 from engine.render import finish, snapshot
@@ -120,6 +120,13 @@ def save_style(name: str, body: StyleBody) -> dict:
         data = deep_merge(base, data)
     data["name"] = n
     resolved = deep_merge(json.loads((STYLES / "_defaults.json").read_text(encoding="utf-8")), data)
+    out = resolved["output"]
+    if str(out.get("bitDepth", "auto")).lower() not in ("auto", "8", "10"):
+        raise HTTPException(400, "output.bitDepth must be \"auto\" (like the source), 8 or 10")
+    if str(out.get("codec") or "auto").lower() not in ("auto", "h264", "hevc", "h265", "prores"):
+        raise HTTPException(400, "output.codec must be auto, h264, hevc or prores")
+    if int(out["width"]) % 2 or int(out["height"]) % 2:
+        raise HTTPException(400, "output width and height must be even numbers")
     for key in ("display", "text"):
         f = resolved["fonts"][key]["file"]
         if not any((d / f).is_file() for d in FONT_DIRS):
@@ -540,7 +547,9 @@ def patch_job(name: str, body: JobPatch) -> dict:
             replan.add(cid)
         if "speakerOnlyUntil" in upd:
             (job_dir(name) / "src" / f"{cid}.crop.mp4").unlink(missing_ok=True)
-    if "layout" in body.fields or "multicam" in body.fields or "speakerOnlyUntil" in json.dumps(body.fields):
+    changed = json.dumps(body.fields)
+    if any(k in body.fields for k in ("layout", "multicam", "picture")) or any(
+            k in changed for k in ("speakerOnlyUntil", "bitDepth", "\"codec\"")):
         for c in job["clips"]:
             (job_dir(name) / "src" / f"{c['id']}.crop.mp4").unlink(missing_ok=True)
     write_job(job)
@@ -582,23 +591,60 @@ def scene_cuts(video: Path) -> list[float]:
     return [round(float(t), 2) for t in re.findall(r"pts_time:([\d.]+)", p.stderr)]
 
 
+def picture_source(job: dict, src: Path) -> Path:
+    """The file the picture is cut from: the job's `picture` (an original in inbox/, e.g. the 10-bit or 4K file
+    SupoClip had to shrink) when given, else SupoClip's source. Both must be the same recording."""
+    if not job.get("picture"):
+        return src
+    pic = inbox_file(job["picture"])
+    a, b = probe(pic)["duration"], probe(src)["duration"]
+    if a and b and abs(a - b) > 1.5:
+        raise ValueError(f"picture {pic.name} is {a:.0f}s long but the source is {b:.0f}s: not the same recording")
+    return pic
+
+
+def wants_deep(style: dict, picture: Path) -> bool:
+    """Work in more than 8 bits? output.bitDepth: "auto" follows the picture source, 10 always, 8 never;
+    a ProRes output is always 10-bit."""
+    o = style["output"]
+    if str(o.get("codec", "")).lower() == "prores":
+        return True
+    depth = str(o.get("bitDepth", "auto")).lower()
+    if depth == "auto":
+        return bit_depth(picture) > 8
+    return int(depth) >= 10
+
+
 def ensure_crop(job: dict, style: dict, clip: dict, log) -> dict:
     name, cid = job["name"], clip["id"]
     plan = json.loads(plan_path(name, cid).read_text(encoding="utf-8"))
     crop = job_dir(name) / "src" / f"{cid}.crop.mp4"
     if crop.exists():
         return plan
-    log(f"cropping {cid} ({plan['duration']}s)")
     src = resolve_source(job["source_url"])
+    picture = picture_source(job, src)
     so = float(clip.get("speakerOnlyUntil", style["crop"].get("speakerOnlyUntil", 0)))
     if job.get("multicam"):
         mc = job["multicam"]
         folder = inbox_folder(mc["folder"])
+        front = inbox_folder(mc["folder"]) / mc["cams"][str(mc.get("front") or next(iter(mc["cams"])))]
+        deep = wants_deep(style, front)
+        log(f"cropping {cid} ({plan['duration']}s, {'10-bit' if deep else '8-bit'})")
         labels = load_or_label(job_dir(name), folder, mc, log)
-        cropper = IsoCropper(folder, mc, labels, src, so, log=log)
+        cropper = IsoCropper(folder, mc, labels, src, so, log=log, deep=deep)
     else:
-        cropper = Cropper(src, job.get("layout"), so, style["crop"].get("follow", "face"), log=log)
+        deep = wants_deep(style, picture)
+        log(f"cropping {cid} ({plan['duration']}s, {'10-bit' if deep else '8-bit'})")
+        cropper = Cropper(picture, job.get("layout"), so, style["crop"].get("follow", "face"), log=log, deep=deep)
     res = cropper.run(plan["ranges"], crop)
+    proxy = job_dir(name) / "src" / f"{cid}.proxy.mp4"
+    proxy.unlink(missing_ok=True)
+    if deep:
+        # the browser that draws the graphics only shows 8-bit video: give it a light copy for layout and
+        # previews; the final render lays the graphics over the 10-bit crop itself (engine/render.py)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(crop), "-c:v", "libx264", "-crf", "16", "-preset",
+                        "veryfast", "-pix_fmt", "yuv420p", "-c:a", "copy", str(proxy)], check=True)
+    plan["deep"] = deep
     # cuts for light leaks: camera/layout switches, hard scene changes and joins that skip more than
     # BIG_JUMP seconds of the source (small joins inside one thought stay quiet), at least 0.6 s apart
     rs = plan["ranges"]
@@ -626,7 +672,9 @@ def do_work(name: str, action: str, args: dict) -> None:
     for i, c in enumerate(clips, 1):
         set_status(name, state="running", step=f"{action} {c['id']} ({i}/{len(clips)})")
         plan = ensure_crop(job, style, c, log)
-        project = build_clip(job_dir(name), job, style, c, plan, FONT_DIRS, ASSET_DIRS)
+        # the output bit depth follows what the crop was made in (output.bitDepth "auto" = like the source)
+        cstyle = {**style, "output": {**style["output"], "bitDepth": 10 if plan.get("deep") else 8}}
+        project = build_clip(job_dir(name), job, cstyle, c, plan, FONT_DIRS, ASSET_DIRS)
         if action == "preview":
             at = args.get("at") or [1.2, style["hook"]["duration"] + 0.6, plan["duration"] * 0.6,
                                      plan["duration"] + 1.0]
@@ -637,7 +685,8 @@ def do_work(name: str, action: str, args: dict) -> None:
             results[c["id"]] = {"previews": [f"{name}/previews/{c['id']}/{f}" for f in files]}
             log(f"preview {c['id']}: {len(files)} stills")
         else:
-            info = finish(project, OUTPUT / name, c["file"], c, style, log)
+            crop = job_dir(name) / "src" / f"{c['id']}.crop.mp4"
+            info = finish(project, OUTPUT / name, c["file"], c, cstyle, log, crop if plan.get("deep") else None)
             results[c["id"]] = {**info, "files": [f"{name}/{f}" for f in info["files"]]}
             log(f"done {c['id']}: {info['seconds']}s, {info['lufs']} LUFS" + (" TOO LONG" if info["too_long"] else ""))
         set_status(name, results=results)

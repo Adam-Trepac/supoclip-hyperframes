@@ -25,7 +25,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from .crop import BOT_OUT_H, OUT_H, OUT_W, TOP_OUT_H, Cropper, _face, _smooth
+from .crop import BOT_OUT_H, OUT_H, OUT_W, TOP_OUT_H, Cropper, _face, _smooth, encoder, read_frames, to8
 from .media import probe
 
 THUMB_W, THUMB_H = 48, 27
@@ -156,7 +156,7 @@ class IsoCropper(Cropper):
     """9:16 crop from the camera files, following what the program showed."""
 
     def __init__(self, folder: Path, cfg: dict, labels: list[str], audio_source: Path,
-                 speaker_only_until: float = 0.0, log=print):
+                 speaker_only_until: float = 0.0, log=print, deep: bool = False):
         self.folder = folder
         self.cams = {k: inside(folder, v) for k, v in cfg["cams"].items()}
         self.front = str(cfg.get("front") or next(iter(self.cams)))
@@ -173,6 +173,7 @@ class IsoCropper(Cropper):
         self.speaker_only_until = speaker_only_until
         self.follow = "face"
         self.log = log
+        self.deep = deep
         self.vertical = False
         self.win_w = min(self.W, int(round(self.H * 9 / 16)) // 2 * 2)
         self.top_h = int(round(self.H * 960 / 1080))
@@ -183,17 +184,7 @@ class IsoCropper(Cropper):
         return self._audio
 
     def frames_of(self, path: Path, start, dur):
-        p = subprocess.Popen(["ffmpeg", "-v", "error", "-ss", f"{start}", "-t", f"{dur}", "-i", str(path),
-                              "-r", str(self.fps), "-f", "rawvideo", "-pix_fmt", "bgr24",
-                              "-vf", f"scale={self.W}:{self.H}", "-"], stdout=subprocess.PIPE)
-        size = self.W * self.H * 3
-        while True:
-            buf = p.stdout.read(size)
-            if len(buf) < size:
-                break
-            yield np.frombuffer(buf, np.uint8).reshape(self.H, self.W, 3)
-        p.stdout.close()
-        p.wait()
+        return read_frames(path, start, dur, self.fps, self.W, self.H, self.deep, scale=True)
 
     def label(self, g: int) -> str:
         L = self.labels
@@ -224,7 +215,7 @@ class IsoCropper(Cropper):
             if f is None:
                 n = i
                 break
-            small = cv2.resize(f, (640, max(2, int(round(self.H * 640 / self.W)))))
+            small = to8(cv2.resize(f, (640, max(2, int(round(self.H * 640 / self.W))))))
             c = _face(cv2.cvtColor(small, cv2.COLOR_BGR2GRAY), 640 / self.W)
             fx.append(None if c is None else c[0])
             fy.append(None if c is None else c[1])
@@ -240,10 +231,7 @@ class IsoCropper(Cropper):
 
         readers = {c: self.frames_of(self.cams[c], start, dur) for c in used}
         slide = self.frames_of(self.slide, start, dur) if use_slide else None
-        enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24",
-                                "-s", f"{OUT_W}x{OUT_H}", "-r", str(self.fps), "-i", "-", "-c:v", "libx264",
-                                "-crf", "14", "-preset", "medium", "-pix_fmt", "yuv420p", str(path)],
-                               stdin=subprocess.PIPE)
+        enc = encoder(path, self.fps, self.deep)
         modes = []
         for i in range(n):
             fr = {c: next(readers[c], None) for c in used}

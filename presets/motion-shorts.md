@@ -55,6 +55,10 @@ Ask in small groups (2-4 questions at a time), offer the defaults in brackets, a
 19. Resolution [Full HD 1080x1920, the default; 720x1280 only if they ask for smaller files]. Frame rate [30; 60 for fast motion; 25 to match
     European sources].
 20. Quality: CRF [18; lower = better and bigger, 16-20 is sensible] and peak bitrate cap [10M; buffer 20M].
+20b. Colour depth and codec: [auto: 10-bit H.265 Main 10 when the source is 10-bit, else 8-bit H.264]; or always
+    10-bit; or ProRes 422 HQ (.mov, 10-bit, large) if they will edit further. Check the source with them: HDR
+    (PQ/HLG) footage is not supported. If the video came from inbox/, always pass it as `picture` to
+    studio_create_job so the picture comes from the original file, not SupoClip's copy (capped at 1080p).
 21. Audio: loudness target [-14 LUFS, what TikTok/YouTube/Instagram normalise to], true peak [-1.5 dB],
     audio bitrate [192k].
 22. Side files: a `.txt` per clip with title, description and hashtags? [yes] How many hashtags? [3-5]

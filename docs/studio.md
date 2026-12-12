@@ -176,7 +176,7 @@ a 1080x1920 canvas.
 | `nameTag` | `top`, `start`, `duration`, `tone` (`paper` or `accent`) |
 | `endCard` | `enabled`, `duration`, `title`, `subtitle`, `titleSize`, `pills` (max 2), `logo` (file in `studio/assets/`) |
 | `crop` | `follow` (`face` or `center`), `speakerOnlyUntil` (s: no slide composite while the hook is up) |
-| `output` | `width`/`height` (9:16; default Full HD 1080x1920, or 720x1280), `fps`, `crf`, `maxBitrate`, `bufferSize`, `audioBitrate`, `loudness` (LUFS), `truePeak`, `maxSeconds` (0 = no limit) |
+| `output` | `width`/`height` (9:16; default Full HD 1080x1920, or 720x1280), `fps`, `bitDepth` (`"auto"`, `8`, `10`), `codec` (`"auto"`, `"h264"`, `"hevc"`, `"prores"`; see [10-bit colour](../README.md#10-bit-colour)), `crf`, `maxBitrate`, `bufferSize`, `audioBitrate`, `loudness` (LUFS), `truePeak`, `maxSeconds` (0 = no limit) |
 | `deliverables` | `text` (.txt), `thumbnail` (.jpg), `thumbnailAt` (s) |
 | `css` | Extra CSS for advanced tweaks |
 

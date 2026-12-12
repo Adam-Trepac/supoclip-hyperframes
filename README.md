@@ -23,6 +23,9 @@ The glue (`studio/`, the MCP tools, the presets and the setup scripts) is new in
   card, logo, grain, light leaks, zoom punches. Saved as reusable **styles**.
 - **Your technical settings:** resolution (Full HD 1080x1920 by default), frame rate, quality (CRF), bitrate cap, loudness (LUFS), maximum
   length, plus a `.txt` with title, description and hashtags and a `.jpg` thumbnail per clip.
+- **10-bit colour:** 10-bit footage (4:2:2 or 4:2:0, Rec.709) stays 10-bit from start to finish. It never
+  drops to 8 bits on the way. Output is H.265 Main 10 by default, or ProRes 422 HQ for further
+  editing. Details in [10-bit colour](#10-bit-colour).
 - **Your own transcript:** import an `.srt`, `.vtt` or word-timed `.json` (Whisper, WhisperX, AssemblyAI
   export). No speech-to-text API is called, and SupoClip uses it to pick clips too.
 - **Already-edited videos:** bring a finished cut and only add graphics and subtitles. Nothing is cut or
@@ -46,6 +49,7 @@ Measured on a Windows 11 desktop (AMD Ryzen 7 9800X3D, 8 cores, CPU only, Docker
 | 9:16 crop of one clip (face following) | about 1.5x the clip's length for one video file, about 2x for multicam |
 | Preview stills (4 per clip) | 10-15 s per clip (after its crop) |
 | **Final render of one clip** (HyperFrames + loudness + thumbnail) | **about 1.7x the clip's length**: 58 s for a 35 s clip at 1080p30 |
+| **10-bit job** (crop + graphics + H.265 Main 10) | **about 2.5x as long as 8-bit**: 152 s vs 62 s for the same 20 s clip, crop included; ProRes 132 s |
 
 Rule of thumb for a job of five 40-second clips from one video file: roughly 12 minutes for crops, previews
 and renders, on top of the SupoClip task. Clips render one after another.
@@ -54,6 +58,45 @@ Slower or older computers take proportionally longer. **On a Mac with Apple Sili
 Intel emulation, so expect it to be noticeably slower (not yet measured). 60 fps output should take about twice
 as long to render, and 720p output saves only a little, because graphics are always drawn at 1080x1920 first
 (both expected, not measured).
+
+## 10-bit colour
+
+Yes: a 10-bit source is processed in 10 bits all the way, with no 8-bit step.
+
+- **Crop:** the picture is read at 16 bits per channel, cropped and scaled, and kept as a lossless 10-bit
+  4:2:2 file.
+- **Graphics:** HyperFrames draws the graphics as a separate transparent layer, and FFmpeg lays it over the
+  10-bit footage in 10-bit. The browser that draws the graphics only shows 8-bit video, so it never touches
+  your footage; it only gets a light 8-bit copy for the preview stills. Zoom punches and grain are done in
+  FFmpeg too, and light leaks are a soft flash rather than a screen blend.
+- **Output:** H.265 Main 10 (`.mp4`, plays on phones, YouTube, TikTok and Instagram accept it), or ProRes 422
+  HQ 10-bit (`.mov`) when you want to keep editing. Every edit needs one final encode, as with any editor;
+  ProRes keeps that encode practically lossless.
+- **Check:** in a test with a 10-bit gradient, the 10-bit output kept 193-196 distinct levels where the 8-bit
+  path kept 52.
+
+**Setup option** (`output` in a style, or ask the AI; the `motion-shorts` preset asks):
+
+| `bitDepth` | |
+|---|---|
+| `"auto"` (default) | 10-bit when the source is 10-bit or more, 8-bit otherwise |
+| `10` | Always 10-bit (an 8-bit source gains smoother gradients in the graphics, not more colour) |
+| `8` | Always 8-bit H.264: fastest, plays everywhere |
+
+| `codec` | |
+|---|---|
+| `"auto"` (default) | H.264 for 8-bit, H.265 Main 10 for 10-bit |
+| `"hevc"` | H.265 (8- or 10-bit) |
+| `"prores"` | ProRes 422 HQ, 10-bit 4:2:2, `.mov`, PCM audio: large files, for editing |
+
+Good to know:
+- **Use your original file.** SupoClip itself shrinks uploads above 1080p to 1080p. The studio cuts the
+  picture from your original in `inbox/` when the job names it (`picture`, the AI does this when the video
+  came from the inbox). Multicam folders always use the original camera files.
+- **HDR is not supported.** HDR (PQ/HLG) footage is treated as ordinary 10-bit SDR, so its colours will look
+  wrong. 10-bit SDR (Rec.709, log converted to Rec.709) is what this is for.
+- On Windows, the built-in Films & TV app may need Microsoft's HEVC extension to play H.265; VLC plays it
+  as is.
 
 ## Quick start
 

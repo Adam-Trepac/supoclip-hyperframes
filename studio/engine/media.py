@@ -9,6 +9,7 @@ whole transcription stack.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -106,6 +107,22 @@ def probe(video: Path) -> dict:
         "width": int(st["width"]), "height": int(st["height"]),
         "fps": round(fps, 3), "duration": float(data.get("format", {}).get("duration") or 0),
     }
+
+
+def bit_depth(video: Path) -> int:
+    """Bits per colour sample of a video's first stream (8 for yuv420p, 10 for yuv422p10le, ...)."""
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                          "stream=pix_fmt,bits_per_raw_sample", "-of", "json", str(video)],
+                         capture_output=True, text=True).stdout
+    try:
+        st = json.loads(out)["streams"][0]
+    except (ValueError, KeyError, IndexError):
+        return 8
+    raw = str(st.get("bits_per_raw_sample") or "")
+    if raw.isdigit() and int(raw) > 8:
+        return int(raw)
+    m = re.search(r"p(9|10|12|14|16)(le|be)?$", st.get("pix_fmt", ""))
+    return int(m.group(1)) if m else 8
 
 
 def even(n: float) -> int:
