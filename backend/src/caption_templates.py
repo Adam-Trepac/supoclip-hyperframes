@@ -180,6 +180,32 @@ CAPTION_TEMPLATES: Dict[str, Dict[str, Any]] = {
         "max_words_per_line": 5,
         "position_y": 0.80,
     },
+    # Calm captions for clips that get motion graphics afterwards (studio/):
+    # the hook title is added there as a designed overlay, so it is not burned in here.
+    "elegant": {
+        "name": "Elegant",
+        "description": "Calm Inter captions with a soft gold active word, no burned hook title",
+        "font_family": "Inter",
+        "font_size": 26,
+        "font_color": "#FFFFFF",
+        "highlight_color": "#F2D28B",
+        "emphasis_color": "#FFFFFF",
+        "stroke_color": "#0E1A24",
+        "stroke_width": 2,
+        "background": False,
+        "background_color": None,
+        "word_box": False,
+        "word_box_color": None,
+        "animation": "karaoke",
+        "word_pop": False,
+        "emoji": False,
+        "uppercase": False,
+        "shadow": True,
+        "glow": False,
+        "max_words_per_line": 4,
+        "position_y": 0.76,
+        "burn_hook_title": False,
+    },
 }
 
 

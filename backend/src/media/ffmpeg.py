@@ -15,7 +15,9 @@ import tempfile
 from .common import (
     AUDIO_BITRATE,
     CROSSFADE_MAX_SECONDS,
+    FINAL_VIDEO_BUFSIZE,
     FINAL_VIDEO_CRF,
+    FINAL_VIDEO_MAXRATE,
     FINAL_VIDEO_PRESET,
     INTERMEDIATE_CRF,
     LOUDNORM_FILTER,
@@ -324,6 +326,8 @@ def build_final_video_encode_args(
         "-c:v", "libx264",
         "-preset", preset,
         "-crf", str(crf),
+        # Peak cap from the TikTok export preset; quality still comes from CRF.
+        *(["-maxrate", FINAL_VIDEO_MAXRATE, "-bufsize", FINAL_VIDEO_BUFSIZE] if FINAL_VIDEO_MAXRATE else []),
         "-pix_fmt", "yuv420p",
         "-profile:v", "high",
         "-level", level,

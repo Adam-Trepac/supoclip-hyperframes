@@ -1,0 +1,106 @@
+<!-- caption engine: injected before </body>; needs window.__timelines.main and window.__CAP -->
+<style>
+  #caps { position: absolute; inset: 0; z-index: 7; pointer-events: none; }
+  #caps .chunk { position: absolute; left: 30px; width: 1020px; text-align: center; opacity: 0; }
+  #caps .sans { font-family: "Text"; font-weight: __CAP_WEIGHT__; font-size: __CAP_SIZE__px; line-height: 1.04; color: var(--caption);
+    letter-spacing: -.012em; text-transform: __CAP_CASE__;
+    text-shadow: 0 0 34px color-mix(in srgb, var(--shadow) 85%, transparent), 0 0 14px color-mix(in srgb, var(--shadow) 70%, transparent),
+                 0 3px 6px color-mix(in srgb, var(--shadow) 80%, transparent); }
+  #caps .sans .w { display: inline-block; margin: 0 .11em; }
+  #caps .emph { display: inline-block; margin-top: -4px; font-family: "Display"; font-weight: __DISPLAY_WEIGHT__;
+    font-stretch: __DISPLAY_STRETCH__; font-size: __CAP_EMPH_SIZE__px; line-height: .98; letter-spacing: -.01em; color: var(--emph);
+    padding: 0 .04em; text-transform: __CAP_CASE__;
+    text-shadow: 0 0 34px color-mix(in srgb, var(--shadow) 75%, transparent), 0 4px 10px color-mix(in srgb, var(--shadow) 70%, transparent); }
+</style>
+<div id="caps" class="clip" data-start="0" data-duration="__CLIP_DUR__" data-track-index="7"></div>
+<script>
+(function () {
+  const C = window.__CAP, W = C.words, tl = window.__timelines.main, root = document.getElementById("caps");
+  const emphAt = new Map(C.emph.map((e) => [e[0], e[e.length - 1]]));
+  const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+  // group words into short lines; an emphasised word closes its line ("we never / choose.")
+  const chunks = [];
+  let cur = { sans: [], emph: null };
+  const flush = () => { if (cur.sans.length || cur.emph) chunks.push(cur); cur = { sans: [], emph: null }; };
+  for (let i = 0; i < W.length; i++) {
+    if (emphAt.has(i)) { cur.emph = [i, emphAt.get(i)]; i = emphAt.get(i); flush(); continue; }
+    cur.sans.push(i);
+    const t = W[i].text, next = W[i + 1];
+    const gap = next ? next.start - W[i].end : 9;
+    const chars = cur.sans.map((k) => W[k].text).join(" ").length;
+    const sentence = /[.?!]$/.test(t), comma = /[,;:]$/.test(t);
+    if (emphAt.has(i + 1) && !sentence && gap < 0.7 && cur.sans.length < C.maxWords + 1) continue;
+    if (sentence || gap > 0.7 || cur.sans.length >= C.maxWords || chars > C.maxChars || (comma && cur.sans.length >= 2)) flush();
+  }
+  flush();
+
+  const emphText = (a, b) => W.slice(a, b + 1).map((w) => w.text).join(" ").replace(/[,;:]$/, "")
+    .replace(/^(\p{Lu})(\p{Lu}+)/u, (m, f, r) => f + r.toLowerCase());
+  const firstIdx = (c) => (c.sans.length ? c.sans[0] : c.emph[0]);
+  const lastIdx = (c) => (c.emph ? c.emph[1] : c.sans[c.sans.length - 1]);
+
+  chunks.forEach((c, n) => {
+    const el = document.createElement("div");
+    el.className = "chunk";
+    el.style.top = C.top + "px";
+    if (c.sans.length) {
+      const line = document.createElement("div");
+      line.className = "sans";
+      line.innerHTML = c.sans.map((k) => `<span class="w" data-i="${k}">${esc(W[k].text)}</span>`).join("");
+      el.appendChild(line);
+    }
+    if (c.emph) {
+      const e = document.createElement("div");
+      e.className = "emph";
+      e.textContent = emphText(c.emph[0], c.emph[1]);
+      el.appendChild(document.createElement("br"));
+      el.appendChild(e);
+    }
+    root.appendChild(el);
+    // fit wide lines inside the frame
+    el.querySelectorAll(".sans,.emph").forEach((line) => {
+      const w = line.scrollWidth;
+      if (w > 1000) line.style.fontSize = parseFloat(getComputedStyle(line).fontSize) * (1000 / w) + "px";
+    });
+
+    const start = Math.max(0, W[firstIdx(c)].start - 0.06);
+    const nextStart = chunks[n + 1] ? W[firstIdx(chunks[n + 1])].start - 0.06 : C.clipEnd;
+    const end = Math.min(nextStart, W[lastIdx(c)].end + 0.9, C.clipEnd);
+    const words = [...el.querySelectorAll(".w")];
+    const emph = el.querySelector(".emph");
+
+    if (C.animation === "fade") {
+      // calm: the line fades in, each word brightens as it is spoken
+      tl.fromTo(el, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.18, ease: "power2.out" }, start);
+      words.forEach((w) => tl.fromTo(w, { opacity: 0.42 }, { opacity: 1, duration: 0.12 }, W[+w.dataset.i].start));
+      if (emph) tl.fromTo(emph, { opacity: 0, y: 22 }, { opacity: 1, y: 0, duration: 0.38, ease: "power3.out" }, W[c.emph[0]].start - 0.04);
+      tl.to(el, { opacity: 0, duration: 0.14 }, Math.max(start + 0.2, end - 0.14));
+    } else if (C.animation === "karaoke") {
+      // the whole line is up; the spoken word switches to the emphasis colour
+      tl.set(el, { opacity: 1 }, start);
+      words.forEach((w) => {
+        const k = +w.dataset.i;
+        tl.set(w, { color: C.emphColor }, W[k].start - 0.02).set(w, { color: C.captionColor }, W[k].end);
+      });
+      if (emph) tl.fromTo(emph, { opacity: 0, scale: 1.4 }, { opacity: 1, scale: 1, duration: 0.25, ease: "back.out(1.9)" }, W[c.emph[0]].start - 0.05);
+      tl.set(el, { opacity: 0 }, end);
+    } else {
+      // pop: words pop in one by one, the emphasised word slams in below
+      tl.set(el, { opacity: 1 }, start);
+      words.forEach((w) => tl.fromTo(w, { opacity: 0, y: 26, scale: 0.82 },
+        { opacity: 1, y: 0, scale: 1, duration: 0.17, ease: "back.out(2.6)" }, W[+w.dataset.i].start - 0.03));
+      if (emph) tl.fromTo(emph, { opacity: 0, scale: 1.55, rotation: -5 },
+        { opacity: 1, scale: 1, rotation: -2, duration: 0.3, ease: "back.out(1.9)" }, W[c.emph[0]].start - 0.05);
+      tl.to(el, { opacity: 0, y: -14, duration: 0.12, ease: "power2.in" }, Math.max(start + 0.2, end - 0.12));
+    }
+  });
+
+  // a quick zoom punch on the footage for chosen words
+  (C.punch || []).forEach((i) => {
+    if (!W[i]) return;
+    tl.to("#clip", { scale: 1.07, duration: 0.12, ease: "power3.out" }, W[i].start - 0.04)
+      .to("#clip", { scale: 1, duration: 0.6, ease: "power2.inOut" }, W[i].start + 0.5);
+  });
+})();
+</script>

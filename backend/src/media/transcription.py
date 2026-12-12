@@ -316,6 +316,51 @@ def transcribe_with_youtube_captions(video_url: str) -> Optional[str]:
                     pass
 
 
+IMPORTED_TRANSCRIPT_SUFFIX = ".transcript_import.json"
+
+
+def load_imported_transcript(video_path: Path) -> Optional[str]:
+    """Use a transcript the user supplied instead of a transcription provider.
+
+    The studio (`studio/`, "import transcript") writes ``<video>.transcript_import.json``
+    next to an uploaded video, in the transcript-cache format (word timings in ms). When it is
+    there, no speech-to-text API is called: the words become the caption cache and the
+    utterances the text the AI analyses. Returns None when there is no usable import.
+    """
+    path = video_path.with_suffix(IMPORTED_TRANSCRIPT_SUFFIX)
+    if not path.exists():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        logger.warning("Ignoring unreadable imported transcript %s: %s", path, exc)
+        return None
+    words = data.get("words") or []
+    if not words:
+        return None
+    cache = {k: v for k, v in data.items() if k != "source"}
+    cache.setdefault("version", TRANSCRIPT_CACHE_SCHEMA_VERSION)
+    cache.setdefault("utterances", [])
+    with open(video_path.with_suffix(".transcript_cache.json"), "w") as f:
+        json.dump(cache, f)
+
+    lines = [
+        f"[{format_ms_to_timestamp(int(u['start']))} - {format_ms_to_timestamp(int(u['end']))}] "
+        + (f"Speaker {u['speaker']}: " if u.get("speaker") else "")
+        + str(u.get("text", "")).strip()
+        for u in cache["utterances"]
+        if str(u.get("text", "")).strip()
+    ]
+    if not lines:
+        from types import SimpleNamespace
+
+        lines = _format_words_for_analysis(
+            [SimpleNamespace(text=w["text"], start=int(w["start"]), end=int(w["end"])) for w in words]
+        )
+    logger.info("Using imported transcript for %s: %d words, no transcription provider called", video_path, len(words))
+    return "\n".join(lines)
+
+
 def get_video_transcript(
     video_path: Path,
     speech_model: str = "universal",
@@ -328,6 +373,9 @@ def get_video_transcript(
     provider, which needs the original URL rather than a local file path.
     """
     logger.info(f"Getting transcript for: {video_path}")
+    imported = load_imported_transcript(Path(video_path))
+    if imported is not None:
+        return imported
     runtime_config = get_config()
     provider = runtime_config.transcription_provider
 

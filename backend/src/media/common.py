@@ -6,6 +6,8 @@ from typing import List, Dict, Any, Tuple, Optional
 
 import logging
 
+import os
+
 import numpy as np
 
 from concurrent.futures import ThreadPoolExecutor
@@ -140,9 +142,16 @@ ANALYSIS_UTTERANCE_SPLIT_THRESHOLD_WORDS = 80
 
 _WHISPER_MODEL_CACHE: Dict[str, Any] = {}
 
-FINAL_VIDEO_CRF = 19
+# Studio quality: every final clip uses the TikTok export settings
+# (clip_editor.EXPORT_PRESETS["tiktok"]): CRF 18, preset slow, peaks capped at 10 Mbps.
+# Upstream SupoClip uses CRF 19 / "medium" with no cap. Override with FINAL_VIDEO_* env vars.
+FINAL_VIDEO_CRF = int(os.getenv("FINAL_VIDEO_CRF", "18"))
 
-FINAL_VIDEO_PRESET = "medium"
+FINAL_VIDEO_PRESET = os.getenv("FINAL_VIDEO_PRESET", "slow")
+
+FINAL_VIDEO_MAXRATE = os.getenv("FINAL_VIDEO_MAXRATE", "10M")
+
+FINAL_VIDEO_BUFSIZE = os.getenv("FINAL_VIDEO_BUFSIZE", "20M")
 
 INTERMEDIATE_CRF = 16
 

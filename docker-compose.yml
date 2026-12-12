@@ -298,10 +298,21 @@ services:
     ports:
       - "127.0.0.1:${SUPOCLIP_MCP_PORT:-9100}:9100"
     volumes:
-      - mcp_downloads:/app/supoclip-downloads
+      # Clips downloaded through the MCP land in ./output/supoclip on your computer
+      - ./output/supoclip:/app/supoclip-downloads
+      # Drop videos into ./inbox and ask Claude to upload them (supoclip_upload_video)
+      - ./inbox:/app/inbox:ro
+      # Presets (*.md) offered to MCP clients as prompts (studio_get_preset)
+      - ./presets:/app/presets:ro
     environment:
       - SUPOCLIP_API_URL=${SUPOCLIP_API_URL:-http://backend:8000}
       - SUPOCLIP_DOWNLOAD_DIR=/app/supoclip-downloads
+      - SUPOCLIP_INBOX_DIR=/app/inbox
+      - SUPOCLIP_PRESETS_DIR=/app/presets
+      - SUPOCLIP_STUDIO_URL=${SUPOCLIP_STUDIO_URL:-http://studio:9200}
+      # Self-hosted sign-in for the MCP: your account id + the backend secret (see docs/studio.md)
+      - SUPOCLIP_USER_ID=${SUPOCLIP_USER_ID:-}
+      - SUPOCLIP_AUTH_SECRET=${SUPOCLIP_AUTH_SECRET:-${BACKEND_AUTH_SECRET:-}}
       - SUPOCLIP_TIMEOUT=${SUPOCLIP_TIMEOUT:-60}
       - SUPOCLIP_MCP_TRANSPORT=${SUPOCLIP_MCP_TRANSPORT:-http}
       - SUPOCLIP_MCP_HOST=0.0.0.0
@@ -320,6 +331,36 @@ services:
       timeout: 10s
       retries: 5
       start_period: 20s
+
+  # SupoClip Studio: motion graphics + subtitles with HyperFrames (studio/, docs/studio.md)
+  studio:
+    build:
+      context: ./studio
+      dockerfile: Dockerfile
+    # HyperFrames' headless Chrome ships for x86-64; Apple Silicon runs this under emulation
+    platform: ${STUDIO_PLATFORM:-linux/amd64}
+    container_name: supoclip-studio
+    shm_size: "2gb"
+    environment:
+      # only used by studio_transcribe (edited videos that skip SupoClip)
+      - ASSEMBLY_AI_API_KEY=${ASSEMBLY_AI_API_KEY:-}
+      - TRANSCRIPTION_LANGUAGE=${TRANSCRIPTION_LANGUAGE:-}
+    ports:
+      - "127.0.0.1:${STUDIO_PORT:-9200}:9200"
+    volumes:
+      # SupoClip's sources and transcripts; the studio writes only imported transcripts next to uploads
+      - uploads:/supoclip-uploads
+      - studio_jobs:/jobs
+      # multicam folders are read from ./inbox; the prepared program+mic MP4 is written back there
+      - ./inbox:/inbox
+      - ./output/studio:/output
+      - ./studio/styles:/studio/styles
+      - ./studio/fonts:/studio/fonts
+      - ./studio/assets:/studio/assets:ro
+      - ./backend/fonts:/supoclip-fonts:ro
+    restart: unless-stopped
+    depends_on:
+      - backend
 
   # Worker process for background video processing
   worker:
@@ -650,6 +691,8 @@ volumes:
   postgres_data:
     driver: local
   mcp_downloads:
+    driver: local
+  studio_jobs:
     driver: local
   vector_data:
     driver: local

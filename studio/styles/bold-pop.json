@@ -1,0 +1,12 @@
+{
+  "name": "bold-pop",
+  "description": "Loud and punchy: Anton headline, yellow accent, words pop in one by one. Good for podcasts, talking heads, creators.",
+  "fonts": {
+    "display": { "file": "Anton-Regular.ttf", "weight": 400, "uppercase": true },
+    "text": { "file": "Inter.ttf", "weight": 800 }
+  },
+  "colors": { "background": "#111111", "text": "#FFFFFF", "accent": "#FFD60A", "onAccent": "#111111",
+              "card": "#FFF6CC", "shadow": "#000000", "caption": "#FFFFFF", "emphasis": "#FFD60A" },
+  "hook": { "accentUppercase": true },
+  "captions": { "animation": "pop", "uppercase": true, "size": 72, "emphasisSize": 140 }
+}

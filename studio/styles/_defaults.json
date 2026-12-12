@@ -1,0 +1,81 @@
+{
+  "name": "_defaults",
+  "description": "Every setting a style can have, with its default. A style file only lists what it changes. Do not delete this file.",
+  "fonts": {
+    "display": { "file": "Anton-Regular.ttf", "weight": 400, "stretch": "100%", "uppercase": true },
+    "text": { "file": "Inter.ttf", "weight": 700 }
+  },
+  "colors": {
+    "background": "#111111",
+    "text": "#FFFFFF",
+    "accent": "#FFD60A",
+    "onAccent": "#111111",
+    "card": "#FFF6CC",
+    "shadow": "#000000",
+    "caption": "#FFFFFF",
+    "emphasis": "#FFD60A"
+  },
+  "hook": {
+    "enabled": true,
+    "top": 760,
+    "duration": 3.8,
+    "lineSize": 112,
+    "accentSize": 88,
+    "sticker": "",
+    "accentUppercase": false,
+    "scrim": true
+  },
+  "captions": {
+    "enabled": true,
+    "animation": "pop",
+    "top": 1210,
+    "size": 76,
+    "weight": 700,
+    "emphasisSize": 156,
+    "maxWords": 3,
+    "maxChars": 17,
+    "uppercase": false
+  },
+  "effects": {
+    "grain": true,
+    "vignette": true,
+    "lightLeak": true,
+    "zoomPunch": true
+  },
+  "nameTag": {
+    "top": 880,
+    "start": 4.1,
+    "duration": 4.6,
+    "tone": "paper"
+  },
+  "endCard": {
+    "enabled": true,
+    "duration": 2.6,
+    "title": "",
+    "subtitle": "",
+    "titleSize": 150,
+    "pills": [],
+    "logo": ""
+  },
+  "crop": {
+    "follow": "face",
+    "speakerOnlyUntil": 0
+  },
+  "output": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "crf": 18,
+    "maxBitrate": "10M",
+    "bufferSize": "20M",
+    "audioBitrate": "192k",
+    "loudness": -14,
+    "truePeak": -1.5,
+    "maxSeconds": 0
+  },
+  "deliverables": {
+    "text": true,
+    "thumbnail": true,
+    "thumbnailAt": 1.6
+  }
+}

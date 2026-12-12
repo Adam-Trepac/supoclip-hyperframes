@@ -1,0 +1,14 @@
+{
+  "name": "clean-minimal",
+  "description": "Quiet: no hook graphic, no grain or light leaks, no end card. Clean Inter captions that brighten word by word. Good when the footage should speak for itself.",
+  "fonts": {
+    "display": { "file": "Inter.ttf", "weight": 800, "uppercase": false },
+    "text": { "file": "Inter.ttf", "weight": 600 }
+  },
+  "colors": { "background": "#000000", "text": "#FFFFFF", "accent": "#FFFFFF", "onAccent": "#000000",
+              "card": "#FFFFFF", "shadow": "#000000", "caption": "#FFFFFF", "emphasis": "#FFFFFF" },
+  "hook": { "enabled": false },
+  "captions": { "animation": "fade", "size": 64, "emphasisSize": 96, "maxWords": 4, "maxChars": 22 },
+  "effects": { "grain": false, "vignette": false, "lightLeak": false, "zoomPunch": false },
+  "endCard": { "enabled": false }
+}

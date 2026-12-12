@@ -909,6 +909,13 @@ async def supoclip_delete_task(
     return _json(data)
 
 
+# Studio tools (motion graphics via the `studio` service), inbox upload and preset prompts.
+# Each part registers only when its environment variable is set, so the hosted MCP is unchanged.
+from . import studio as _studio  # noqa: E402
+
+_studio.register(mcp, _client)
+
+
 def main() -> None:
     """Console-script entry point."""
     if SETTINGS.mcp_transport == "stdio":

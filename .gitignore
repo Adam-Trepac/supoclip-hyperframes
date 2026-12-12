@@ -25,3 +25,9 @@ docs/youtube-provider-registry*.json
 
 # Local agent checkouts
 .claude/worktrees/
+
+# SupoClip Studio: your videos and finished files stay on your computer
+inbox/*
+!inbox/.gitkeep
+output/*
+!output/.gitkeep

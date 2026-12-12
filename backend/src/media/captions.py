@@ -699,6 +699,9 @@ def build_assemblyai_ass_subtitles(
         output_duration = rendered_ranges_duration(keep_ranges)
     else:
         output_duration = max(0.0, clip_end - clip_start)
+    # A template may leave the hook title to post-production (studio/ overlays).
+    if not template.get("burn_hook_title", True):
+        hook_title = None
     if hook_title:
         hook_style_line, hook_events = build_hook_title_ass(
             hook_title,

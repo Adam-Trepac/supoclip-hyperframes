@@ -1,0 +1,13 @@
+{
+  "name": "karaoke-neon",
+  "description": "Energetic: dark violet with a cyan accent, the whole caption line is up and the spoken word lights up (karaoke). Good for gaming, reactions, fast talkers.",
+  "fonts": {
+    "display": { "file": "BebasNeue-Regular.ttf", "weight": 400, "uppercase": true },
+    "text": { "file": "Montserrat-Variable-wght.ttf", "weight": 800 }
+  },
+  "colors": { "background": "#12051F", "text": "#F4FDFF", "accent": "#21E6FF", "onAccent": "#12051F",
+              "card": "#E6FBFF", "shadow": "#1A0536", "caption": "#F4FDFF", "emphasis": "#21E6FF" },
+  "hook": { "accentUppercase": true },
+  "captions": { "animation": "karaoke", "uppercase": true, "size": 70, "emphasisSize": 130, "maxWords": 3 },
+  "endCard": { "enabled": false }
+}

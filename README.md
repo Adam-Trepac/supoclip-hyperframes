@@ -1,126 +1,133 @@
-<p align="center">
-  <a href="https://www.supoclip.com">
-    <img src="assets/banner.jpg" alt="SupoClip dashboard with video input, caption controls, and recent clips" width="100%" />
-  </a>
-</p>
+# SupoClip Studio
 
-<h3 align="center">Fuck OpusClip.</h3>
+Turn long videos into finished vertical shorts: an AI finds the best moments, and a motion-graphics engine
+adds an animated hook headline, word-by-word subtitles, name tags, quote cards and an end card. Everything
+runs on your own computer in Docker, and you drive it by chatting with an AI assistant (Claude Code, Claude
+Desktop, Cursor or any other MCP app).
 
-<p align="center">
-  ... because good video clips shouldn't come with ugly watermarks or platform lock-in.
-</p>
+It combines two open-source projects:
 
-<p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue.svg" alt="License: AGPL-3.0" /></a>
-  <a href="https://www.supoclip.com"><img src="https://img.shields.io/badge/hosted-supoclip.com-black.svg" alt="Hosted at supoclip.com" /></a>
-  <a href="docs/README.md"><img src="https://img.shields.io/badge/docs-docs%2F-green.svg" alt="Documentation" /></a>
-</p>
+- **[SupoClip](https://github.com/FujiwaraChoki/supoclip)** by FujiwaraChoki (AGPL-3.0): downloads or takes
+  your upload, transcribes it with word timings, and lets an LLM pick and score the best clips. Its web app
+  and editor are included unchanged apart from the small additions listed below.
+- **[HyperFrames](https://github.com/heygen-com/hyperframes)** by HeyGen (Apache-2.0): renders HTML/GSAP
+  motion graphics over video, frame-exact.
 
-<p align="center">
-  <a href="https://apps.apple.com/us/app/supoclip/id6784760040">
-    <img src="frontend/public/app-store-badge.svg" alt="Download SupoClip on the App Store" height="40" />
-  </a>
-  &nbsp;
-  <a href="https://www.producthunt.com/products/supoclip?embed=true&utm_source=badge-featured&utm_medium=badge&utm_campaign=badge-supoclip" target="_blank" rel="noopener noreferrer">
-    <img src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1276786&theme=dark" alt="SupoClip on Product Hunt" height="40" />
-  </a>
-</p>
+The glue (`studio/`, the MCP tools, the presets and the setup scripts) is new in this fork.
 
----
+## What you can do
 
-SupoClip is an open-source, AI-powered video clipping tool. Give it a long video — a podcast, a talk, a stream VOD — and it finds the most viral-worthy moments, scores them, and renders them as vertical 9:16 clips with face-centered cropping, word-synced subtitles, hook titles, and optional B-roll. Run it yourself, customize it, inspect it — or use the hosted version and skip the setup.
+- **Shorts from a long video:** a YouTube/Twitch/Kick link or a file, SupoClip proposes the moments, the AI
+  refines the start and end points, and the studio renders them with your look.
+- **Your own look:** fonts, colours, hook on or off, caption animation (pop, fade, karaoke), name tag, end
+  card, logo, grain, light leaks, zoom punches. Saved as reusable **styles**.
+- **Your technical settings:** resolution (Full HD 1080x1920 by default), frame rate, quality (CRF), bitrate cap, loudness (LUFS), maximum
+  length, plus a `.txt` with title, description and hashtags and a `.jpg` thumbnail per clip.
+- **Your own transcript:** import an `.srt`, `.vtt` or word-timed `.json` (Whisper, WhisperX, AssemblyAI
+  export). No speech-to-text API is called, and SupoClip uses it to pick clips too.
+- **Already-edited videos:** bring a finished cut and only add graphics and subtitles. Nothing is cut or
+  re-ordered.
+- **Multicam recordings:** a switcher's ISO folder (program + every camera + every microphone). The crop is
+  taken from the sharp camera file the program showed at each moment, with the microphone you choose.
+- **Presets:** the AI follows a Markdown preset that interviews you before it does anything. Pick
+  `motion-shorts` (full control), `general` (quick, sensible defaults) or write your own.
 
-**See it first:** [watch real clips SupoClip generated](https://www.supoclip.com/demo) from a long-form interview, or follow the [self-hosting tutorial](https://www.supoclip.com/blog/self-host-supoclip-docker) to run it on your own machine.
+## How long it takes
 
-## Ways to Use SupoClip
+Measured on a Windows 11 desktop (AMD Ryzen 7 9800X3D, 8 cores, CPU only, Docker Desktop):
 
-| Option | Details |
+| Step | Time |
 |---|---|
-| **Hosted web app** | [www.supoclip.com](https://www.supoclip.com) — no infrastructure to run |
-| **iOS app** | [SupoClip on the App Store](https://apps.apple.com/us/app/supoclip/id6784760040) — the same hosted pipeline, from your iPhone |
-| **Self-host** | Docker Compose setup below, or the step-by-step [self-hosting tutorial](https://www.supoclip.com/blog/self-host-supoclip-docker) — AGPL-3.0, unlimited usage on your own hardware |
-| **MCP server** | [`mcp/`](mcp/) — use SupoClip from Claude, Cursor, and other MCP clients |
-| **REST API** | API keys from `/settings/api-keys` authenticate the backend directly — see the [API reference](docs/api-reference.md) |
+| First install (`start` builds every image) | about 15-40 min, mostly downloads (estimate: depends on your internet) |
+| Later starts | about a minute |
+| SupoClip on a 3-minute video, own transcript imported | 52 s (2 clips proposed) |
+| SupoClip transcription with AssemblyAI | depends on the cloud service; longer videos take longer |
+| Camera labelling for a multicam recording (once per recording) | 3.5 min for 24 minutes of video |
+| 9:16 crop of one clip (face following) | about 1.5x the clip's length for one video file, about 2x for multicam |
+| Preview stills (4 per clip) | 10-15 s per clip (after its crop) |
+| **Final render of one clip** (HyperFrames + loudness + thumbnail) | **about 1.7x the clip's length**: 58 s for a 35 s clip at 1080p30 |
 
-## Why SupoClip Exists
+Rule of thumb for a job of five 40-second clips from one video file: roughly 12 minutes for crops, previews
+and renders, on top of the SupoClip task. Clips render one after another.
 
-OpusClip is genuinely good at what it does — AI clip selection, accurate captions, virality scoring. But your usage is metered by plan, some exports carry platform branding, and your content and workflows live on their servers under their terms.
+Slower or older computers take proportionally longer. **On a Mac with Apple Silicon** the images run under
+Intel emulation, so expect it to be noticeably slower (not yet measured). 60 fps output should take about twice
+as long to render, and 720p output saves only a little, because graphics are always drawn at 1080x1920 first
+(both expected, not measured).
 
-SupoClip gives you the same core pipeline without the leash:
+## Quick start
 
-- **Self-hostable** — run it on your own hardware, process as much as it can handle
-- **No watermarks** — your content stays yours
-- **Open source** — AGPL-3.0, full transparency, fork and extend it however you like
-- **Hosted option** — when you'd rather not manage servers, the cloud version is there
+You need [Docker Desktop](https://www.docker.com/products/docker-desktop/), Git, an
+[AssemblyAI](https://www.assemblyai.com/) key (not needed if you always bring your own transcripts) and one
+LLM key (Google Gemini has a free tier). The full step-by-step guide, with
+troubleshooting and every setting: **[docs/studio.md](docs/studio.md)**.
 
-## Features
+**Windows** (PowerShell):
 
-- **YouTube, Twitch, Kick & uploads** — paste a YouTube video, a Twitch VOD or clip, or a Kick VOD or clip, or upload your own file (live streams are not supported). Twitch and Kick download providers and the optional Apify fallbacks are set in [docs/configuration.md](docs/configuration.md#twitch-and-kick-imports)
+```powershell
+git clone https://github.com/Adam-Trepac/supoclip-hyperframes.git
+cd supoclip-hyperframes
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\scripts\studio-setup.ps1 init
+.\scripts\studio-setup.ps1 start
+```
 
-- **AI clip selection** — an LLM (Gemini, GPT, Claude, or a local Ollama model) picks the 3–7 most clip-worthy segments from the transcript
-- **Virality scoring** — every clip gets hook, engagement, value, and shareability scores
-- **Smart vertical cropping** — face detection keeps the speaker centered in the 9:16 frame
-- **Word-synced subtitles** — AssemblyAI word-level timestamps, custom fonts, caption templates with animation styles
-- **Hook titles** — an AI-written headline burned into the top of each clip's opening seconds
-- **B-roll & transitions** — optional Pexels stock footage overlays and transition effects
-- **Built-in editor** — trim, split, and merge clips, then export with platform presets (TikTok, Reels, Shorts)
-- **Direct publishing** — connect your own YouTube, TikTok and Instagram accounts, then post or schedule clips from the task page
-- **Performance loop** — views, likes, comments and shares flow back from each platform and steer future clip selection toward what works for your audience
-- **Real-time progress** — live pipeline updates streamed to the browser while your video processes
-
-## Quick Start
-
-You need Docker, an [AssemblyAI](https://www.assemblyai.com/) API key for transcription, and one LLM provider key (Google, OpenAI, Anthropic, or a local Ollama).
+**Mac** (Terminal), *not yet tested on a Mac*:
 
 ```bash
-git clone https://github.com/FujiwaraChoki/supoclip.git
-cd supoclip
+git clone https://github.com/Adam-Trepac/supoclip-hyperframes.git
+cd supoclip-hyperframes
+chmod +x scripts/studio-setup.sh
+./scripts/studio-setup.sh init
+./scripts/studio-setup.sh start
 ```
 
-Create a `.env` in the root with your keys:
+Then open <http://localhost:3107>, sign up (the account stays on your computer), and run `connect`
+(`.\scripts\studio-setup.ps1 connect` or `./scripts/studio-setup.sh connect`).
 
-```env
-ASSEMBLY_AI_API_KEY=your_assemblyai_api_key
-LLM=google-gla:gemini-3-flash-preview
-GOOGLE_API_KEY=your_google_api_key
-```
+## Connect your AI
 
-Then start everything:
+The MCP server runs at `http://localhost:9100/mcp`.
 
-```bash
-docker-compose up -d
-```
+- **Claude Code:** run `claude` in this folder and approve the `supoclip` server from `.mcp.json`. Then type
+  `/motion-shorts` or `/general`.
+- **Claude Desktop, Cursor, others:** see [docs/studio.md#3-connect-your-ai-app](docs/studio.md#3-connect-your-ai-app).
 
-First startup takes a few minutes; watch it with `docker-compose logs -f`. Once healthy, open [http://localhost:3107](http://localhost:3107), create an account, and start clipping. The backend API lives at [http://localhost:8000](http://localhost:8000) with interactive docs at `/docs`.
+Then put a video in `inbox/` and say: *"Use the motion-shorts preset with talk.mp4 from the inbox."*
+Finished files land in `output/studio/<job>/`.
 
-The template sets `FRONTEND_PORT=3107`. Existing deployments without this setting keep port `3001`; preserve that port if your production reverse proxy uses it. See the [setup guide](docs/setup.md) for custom ports and public URLs.
+## Presets and styles
 
-To run fully local with Whisper and Ollama (including the Docker networking Ollama needs), see the [self-hosting tutorial](https://www.supoclip.com/blog/self-host-supoclip-docker#local). To use a different LLM provider or configure the optional pieces (B-roll, analytics, emails, YouTube metadata), see the [configuration guide](docs/configuration.md). If something misbehaves, the [troubleshooting guide](docs/troubleshooting.md) covers the common failure modes.
+| | Where | What |
+|---|---|---|
+| Presets | [`presets/`](presets/README.md) | How the AI runs a job: questions first, then steps. `motion-shorts`, `general`, `_template` for your own. |
+| Styles | [`studio/styles/`](studio/styles/) | How clips look and which file settings they use: `bold-pop`, `warm-editorial`, `clean-minimal`, `karaoke-neon`, or yours. |
 
-## Documentation
+A real example of a weekly workflow built on them: [docs/studio-case-study.md](docs/studio-case-study.md).
 
-Everything beyond this page lives in [`docs/`](docs/README.md):
+## Folders
 
-| Guide | What it covers |
+| Folder | |
 |---|---|
-| [Setup](docs/setup.md) | Docker-first install, local development, first-run checklist |
-| [Configuration](docs/configuration.md) | Every environment variable, operating modes, provider options |
-| [App Guide](docs/app-guide.md) | Screens, workflows, admin features, hosted vs self-host |
-| [Architecture](docs/architecture.md) | How the frontend, API, worker, queue, and pipeline fit together |
-| [API Reference](docs/api-reference.md) | Backend endpoints, API keys, admin and billing routes |
-| [Development](docs/development.md) | Running locally without Docker, testing, contributing workflow |
-| [Troubleshooting](docs/troubleshooting.md) | Fixes for the common ways things go wrong |
+| `inbox/` | Put videos, transcripts (.srt/.vtt/.json) and multicam folders here |
+| `output/studio/` | Finished shorts with `.txt` and `.jpg` |
+| `output/supoclip/` | Plain SupoClip clips downloaded through the AI |
+| `studio/styles/`, `studio/fonts/`, `studio/assets/` | Your styles, fonts (.ttf/.otf) and logos |
+| `presets/` | Your presets |
 
-## Development & Testing
+## Changes to SupoClip in this fork
 
-The stack runs locally without Docker too — see [development](docs/development.md) for the backend (`uv` + FastAPI + ARQ worker) and frontend (Next.js + pnpm) commands. The test suite spans pytest, Vitest, and Playwright, all reachable from the repo root:
+- `studio` service and MCP tools (`studio_*`, `supoclip_upload_video`, `supoclip_list_inbox`), presets as MCP prompts.
+- Final clip encodes use CRF 18, preset slow, 10 Mbps peak cap (`FINAL_VIDEO_*` in `.env` to change).
+- `elegant` caption template (no burned hook title, for clips that get studio graphics).
+- SupoClip uses an imported transcript instead of calling a transcription provider.
+- A database migration so sign-up works on fresh self-hosted installs.
 
-```bash
-make test
-```
+The original SupoClip README is kept at [docs/supoclip-upstream-README.md](docs/supoclip-upstream-README.md);
+its other guides are in [docs/](docs/README.md).
 
 ## License
 
-SupoClip is released under the [AGPL-3.0 License](LICENSE).
-
-Contributions are accepted under the terms in [CONTRIBUTING.md](CONTRIBUTING.md), including a license grant that allows the project owner to sublicense and relicense contributed code.
+AGPL-3.0, like SupoClip ([LICENSE](LICENSE)). If you share a changed version, share its source too.
+HyperFrames (Apache-2.0) and GSAP ([standard no-charge licence](https://gsap.com/standard-license)) are
+installed from npm when the studio image is built. Bundled fonts are under the SIL Open Font License.

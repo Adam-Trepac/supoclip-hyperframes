@@ -179,6 +179,21 @@ class SupoClipClient:
             "bytes": bytes_written,
         }
 
+    async def upload(self, file_path: Path) -> Any:
+        """POST a local video to ``/upload`` (multipart field ``video``); returns the backend's JSON."""
+        self._require_auth()
+        headers = {**self._auth_headers(), "User-Agent": USER_AGENT}
+        url = f"{self.settings.api_url}/upload"
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(None, connect=30)) as client:
+                with file_path.open("rb") as handle:
+                    response = await client.post(
+                        url, headers=headers, files={"video": (file_path.name, handle, "video/mp4")}
+                    )
+        except httpx.HTTPError as exc:
+            raise SupoClipError(f"Upload of {file_path.name} failed ({type(exc).__name__}).") from exc
+        return self._parse(response, "/upload")
+
     # -- helpers ------------------------------------------------------------
     def _parse(self, response: httpx.Response, path: str) -> Any:
         if response.status_code >= 400:

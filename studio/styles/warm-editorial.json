@@ -1,0 +1,15 @@
+{
+  "name": "warm-editorial",
+  "description": "Calm and premium: Bricolage Grotesque, warm paper and ink with one orange accent, a teasing question as the hook. Built for talks, sermons and lectures (see docs/studio-case-study.md).",
+  "fonts": {
+    "display": { "file": "BricolageGrotesque.ttf", "weight": 800, "stretch": "75%", "uppercase": true },
+    "text": { "file": "BricolageGrotesque.ttf", "weight": 700 }
+  },
+  "colors": { "background": "#161412", "text": "#EEEAE1", "accent": "#F26B3A", "onAccent": "#0E0D0C",
+              "card": "#FBE3D6", "shadow": "#0E0D0C", "caption": "#F5F2EC", "emphasis": "#F26B3A" },
+  "hook": { "sticker": "" },
+  "captions": { "animation": "pop", "size": 76, "emphasisSize": 156 },
+  "endCard": { "enabled": true, "pills": ["Full talk on YouTube"] },
+  "crop": { "speakerOnlyUntil": 4.0 },
+  "output": { "maxSeconds": 58.8 }
+}
